@@ -5,10 +5,13 @@ from srt import (
     AWAKE_VALUE,
     ASLEEP_PREFIX,
     SleepSample,
+    decision_reason,
     group_episodes,
     recommendation,
     reassessment_due,
     split_main_sleep_and_naps,
+    stats_for_period,
+    titration_metrics,
 )
 
 
@@ -28,6 +31,11 @@ class SleepRestrictionTests(unittest.TestCase):
         self.assertTrue(reassessment_due(4))
         self.assertTrue(reassessment_due(5))
 
+    def test_decision_reason_explains_threshold(self) -> None:
+        self.assertIn("at least 90%", decision_reason(94.9, "increase by 15 minutes"))
+        self.assertIn("below 80%", decision_reason(79.9, "decrease by 15 minutes"))
+        self.assertIn("between 80% and 90%", decision_reason(85.0, "hold"))
+
     def test_grouping_and_main_sleep_selection(self) -> None:
         samples = [
             SleepSample(dt(1), dt(3), ASLEEP_PREFIX + "Core", "watch"),
@@ -43,6 +51,20 @@ class SleepRestrictionTests(unittest.TestCase):
         self.assertEqual(round(main[0].tst_minutes), 350)
         self.assertEqual(round(main[0].tib_minutes), 360)
         self.assertEqual(len(naps), 1)
+
+    def test_titration_can_use_prescribed_tib(self) -> None:
+        samples = [
+            SleepSample(dt(0), dt(6), ASLEEP_PREFIX + "Core", "watch"),
+        ]
+        episodes = group_episodes(samples, max_gap_minutes=120)
+        main, naps = split_main_sleep_and_naps(episodes, min_main_tst_minutes=120)
+        stats = stats_for_period(main, naps, 1, main[0].sleep_date)
+
+        avg_tib, efficiency, method = titration_metrics(stats, "prescribed", 420)
+
+        self.assertEqual(avg_tib, 420)
+        self.assertAlmostEqual(efficiency, 360 / 420 * 100)
+        self.assertEqual(method, "your current prescribed time in bed")
 
 
 if __name__ == "__main__":

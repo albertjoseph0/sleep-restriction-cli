@@ -6,7 +6,7 @@ large export first.
 
 The tool follows the local `sleep-restriction-therapy-algo.txt` rules:
 
-- initial prescription = average total sleep time, with a 5-hour minimum
+- initial prescription = average time asleep, with a 5-hour minimum
 - fixed wake time
 - bedtime = wake time minus prescribed time in bed
 - weekly titration:
@@ -15,8 +15,9 @@ The tool follows the local `sleep-restriction-therapy-algo.txt` rules:
   - sleep efficiency from 80% to 90%: hold
 
 Apple Watch exports commonly contain sleep stages but no explicit `InBed` record. For
-those exports, the CLI uses the main sleep episode span as the time-in-bed estimate and
-the asleep stages as total sleep time.
+those exports, the CLI uses Apple Watch sleep stages for time asleep. For weekly
+decisions, it uses your current prescribed sleep window as time in bed unless you pass
+`--tib-source detected`.
 
 ## Usage
 
@@ -43,6 +44,15 @@ Apply the weekly titration rule using the state file:
 ```bash
 ./srt.py week export-5-4.zip
 ```
+
+The weekly output shows the therapy calculation explicitly:
+
+```text
+average time asleep / prescribed time in bed = sleep efficiency
+```
+
+Apple Watch sleep span is shown only as a checking detail; it is not used as the
+time-in-bed number unless you pass `--tib-source detected`.
 
 Keep running `week` once per new weekly export. On the 4th weekly upload after
 initialization, the CLI prints a reassessment notice and records it in
