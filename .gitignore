@@ -1,0 +1,17 @@
+# macOS metadata
+.DS_Store
+
+# Python caches and local test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Local sleep restriction runtime state
+.srt-state.json
+.srt-state.json.*
+
+# Apple Health exports contain personal health data and can be large
+*.zip
+apple_health_export/
+export.xml

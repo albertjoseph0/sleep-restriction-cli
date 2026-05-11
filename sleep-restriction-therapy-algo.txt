@@ -1,0 +1,194 @@
+**Sleep restriction therapy** is a behavioral intervention that **limits time in bed to match actual sleep time**, thereby **enhancing sleep drive and consolidating sleep**. The therapy follows a structured algorithm based on sleep efficiency calculations derived from daily sleep diaries.[1][2][3]
+
+## Core Algorithm
+
+```
+
+// INITIALIZATION PHASE
+
+FUNCTION initialize*sleep*restriction(patient):
+
+// Collect baseline data
+
+    sleep*diary = collect*daily*sleep*diary(duration = 1-2 weeks)
+
+// Calculate baseline metrics
+
+    average*TST = calculate*mean(sleep*diary.total*sleep_time)*
+
+    average*TIB = calculate*mean(sleep*diary.time*in_bed)*
+
+// Set initial prescription with safety floor
+
+    initial*TIB = MAX(average*TST, 5.0 hours)  // Never prescribe [4]
+
+// Establish sleep window
+
+    wake*time = set*consistent*wake*time()  // Fixed daily
+
+    bedtime = wake*time - initial*TIB
+
+// Patient education
+
+    educate*patient*on_rationale()*
+
+    counsel*on*daytime*sleepiness*risks()  // Especially driving safety[1][5]
+
+    prohibit*daytime*napping()
+
+    RETURN sleep*schedule(bedtime, wake*time, initial_TIB)*
+
+// WEEKLY TITRATION PHASE
+
+FUNCTION weekly*adjustment(week*number):
+
+// Collect weekly data
+
+    weekly*diary = collect*daily*sleep*diary(duration = 7 days)
+
+// Calculate sleep efficiency
+
+    weekly*TST = SUM(weekly*diary.total*sleep*time) / 7
+
+    weekly*TIB = SUM(weekly*diary.time*in*bed) / 7
+
+    sleep*efficiency = (weekly*TST / weekly_TIB) × 100*
+
+// Apply titration rules
+
+IF sleep_efficiency ≥ 90%:  // High efficiency threshold*[1]
+
+        new*TIB = current*TIB + 15 minutes  // Increase sleep window[1][4]
+
+    ELSE IF sleep*efficiency ≥ 85% AND sleep*efficiency [4]
+
+ELSE IF sleep_efficiency [4]
+
+        new*TIB = MAX(current*TIB - 15-20 minutes, 5.0 hours)  // Decrease with floor
+
+ELSE:  // Efficiency between 80-85%
+
+        new*TIB = current*TIB  // No change
+
+// Adjust sleep window (typically by delaying bedtime, keeping wake time fixed)
+
+    wake*time = maintain*consistent*wake*time()
+
+    bedtime = wake*time - new*TIB
+
+// Monitor compliance and side effects
+
+    assess*adherence*to_schedule()*
+
+    monitor*daytime*sleepiness()
+
+    address*patient*resistance()
+
+    RETURN updated*schedule(bedtime, wake*time, new_TIB)*
+
+// CONTINUATION CRITERIA
+
+FUNCTION assess_continuation():*
+
+    IF patient*achieves*sufficient*sleep*duration() AND 
+
+       patient*reports*sleep_satisfaction() AND*
+
+       sleep*efficiency*stable():
+
+RETURN treatment_complete*
+
+    ELSE IF week*number [2][5]
+
+CONTINUE weekly_adjustment()*
+
+ELSE:
+
+        RETURN reassess*treatment*plan
+
+// SAFETY MONITORING
+
+FUNCTION monitor_safety():*
+
+// Track common side effects (weeks 1-3 most severe)[1]
+
+side_effects =*
+
+"daytime_fatigue",*
+
+"sleepiness",
+
+"irritability",
+
+"headaches",
+
+"body_aches",*
+
+"GI_discomfort"*
+
+]
+
+// High-risk populations requiring extra caution[6]
+
+contraindications =
+
+        "high*risk*occupations",  // e.g., commercial driving
+
+        "bipolar*disorder*risk",  // predisposition to mania
+
+"seizure_disorder"*
+
+]
+
+FOR EACH session:
+
+        evaluate*side*effects()
+
+        assess*daytime*performance()
+
+        IF severe*impairment OR safety*concern:
+
+            modify*or*discontinue_treatment()*
+
+```
+
+## Mechanism of Action
+
+Sleep restriction therapy operates through two primary mechanisms:[1][7]
+
+1. **Homeostatic sleep drive enhancement**: Extending wakefulness increases sleep pressure (Process S), promoting faster sleep onset and deeper consolidation
+2. **Sleep opportunity-ability alignment**: Matching time in bed to actual sleep capacity reduces conditioned arousal and strengthens the bed-sleep association
+
+The temporal sequence of effects shows initial reductions in time in bed and schedule variability (weeks 1-6), followed by decreased sleep onset latency (weeks 3-6) and reduced pre-sleep arousal (weeks 3-6).[7]
+
+## Clinical Implementation Notes
+
+**Session structure** (typical 4-week protocol):[5]
+
+- Session 1: Rationale, sleep diary review, initial schedule prescription, safety counseling
+- Sessions 2-4: Progress review, troubleshooting barriers, algorithm-based titration
+
+**Expected side effects** are most substantial during weeks 1-3 and include transient sleep deprivation symptoms.[1][6] The primary safety concern is iatrogenic sleepiness affecting daytime performance, particularly driving.[1]
+
+**Evidence base**: Sleep restriction is a core component of CBT-I with strong efficacy for improving sleep efficiency, wake after sleep onset, and subjective sleep quality.[8][9] As a standalone intervention, it has conditional recommendation status from the American Academy of Sleep Medicine.[2]
+
+Would you like to explore the specific contraindications and risk mitigation strategies for sleep restriction therapy in patients with comorbid conditions?
+
+Table 1
+List of Included Components, Delivery Methods, and Their Definitions
+Furukawa Y, Sakata M, Yamamoto R, et al. Components and Delivery Formats of Cognitive Behavioral Therapy for Chronic Insomnia in Adults: A Systematic Review and Component Network Meta-Analysis. JAMA Psychiatry. 2024;81(4):357-365. doi:10.1001/jamapsychiatry.2023.5060.
+
+Figure 2
+Edinger JD, Wohlgemuth WK, Radtke RA, Marsh GR, Quillian RE. Cognitive Behavioral Therapy for Treatment of Chronic Primary Insomnia: A Randomized Controlled Trial. Jama. 2001;285(14):1856-64. doi:10.1001/jama.285.14.1856.
+
+### References
+
+1. Insomnia. Perlis ML, Posner D, Riemann D, et al. Lancet (London, England). 2022;400(10357):1047-1060. doi:10.1016/S0140-6736(22)00879-0.
+2. Behavioral and Psychological Treatments for Chronic Insomnia Disorder in Adults: An American Academy of Sleep Medicine Clinical Practice Guideline. Edinger JD, Arnedt JT, Bertisch SM, et al. Journal of Clinical Sleep Medicine : JCSM : Official Publication of the American Academy of Sleep Medicine. 2021;17(2):255-262. doi:10.5664/jcsm.8986.
+3. Management of Insomnia. Morin CM, Buysse DJ. The New England Journal of Medicine. 2024;391(3):247-258. doi:10.1056/NEJMcp2305655.
+4. Clinical Guideline for the Evaluation and Management of Chronic Insomnia in Adults. Sharon Schutte-Rodin, Lauren Broch, Daniel Buysse, Cynthia Dorsey, Michael Sateia.
+5. Clinical and Cost-Effectiveness of Nurse-Delivered Sleep Restriction Therapy for Insomnia in Primary Care (HABIT): A Pragmatic, Superiority, Open-Label, Randomised Controlled Trial. Kyle SD, Siriwardena AN, Espie CA, et al. Lancet (London, England). 2023;402(10406):975-987. doi:10.1016/S0140-6736(23)00683-9.
+6. Behavioral and Psychological Treatments for Chronic Insomnia Disorder: Updated Guidelines From the American Academy of Sleep Medicine. Arnold MJ. American Family Physician. 2022;105(1):97-98.
+7. Understanding Sleep Restriction Therapy: A Network Intervention Analysis of Symptom- And Process-Level Change. Looman MI, Schoenmakers TM, Kamphuis JH, Blanken TF, Lancee J. Sleep. 2026;49(4):zsaf360. doi:10.1093/sleep/zsaf360.
+8. Components and Delivery Formats of Cognitive Behavioral Therapy for Chronic Insomnia in Adults: A Systematic Review and Component Network Meta-Analysis. Furukawa Y, Sakata M, Yamamoto R, et al. JAMA Psychiatry. 2024;81(4):357-365. doi:10.1001/jamapsychiatry.2023.5060.
+9. Treatment of Chronic Insomnia in Adults. Matheson EM, Brown BD, DeCastro AO. American Family Physician. 2024;109(2):154-160.
