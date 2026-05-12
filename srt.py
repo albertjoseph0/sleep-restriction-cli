@@ -73,6 +73,13 @@ class SleepEpisode:
             (sample.start, sample.end) for sample in self.samples if sample.is_asleep
         )
 
+    def tst_minutes_between(self, start: datetime, end: datetime) -> float:
+        return clipped_union_duration_minutes(
+            ((sample.start, sample.end) for sample in self.samples if sample.is_asleep),
+            start,
+            end,
+        )
+
     @property
     def awake_minutes(self) -> float:
         return union_duration_minutes(
@@ -130,6 +137,15 @@ class PeriodStats:
         return self.avg_tst_minutes / self.avg_tib_minutes * 100.0
 
 
+@dataclass(frozen=True)
+class TitrationMetrics:
+    avg_tst_minutes: float
+    avg_tib_minutes: float
+    efficiency: float
+    method: str
+    skipped_nights: int = 0
+
+
 def parse_apple_date(raw: str) -> datetime:
     return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S %z")
 
@@ -173,6 +189,11 @@ def bedtime_for(wake: time, tib_minutes: int) -> time:
     return (anchor - timedelta(minutes=tib_minutes)).time()
 
 
+def bedtime_datetime_for(sleep_date: date, wake: time, tib_minutes: int, tzinfo) -> datetime:
+    wake_dt = datetime.combine(sleep_date, wake).replace(tzinfo=tzinfo)
+    return wake_dt - timedelta(minutes=tib_minutes)
+
+
 def date_range(start: date, end: date) -> list[date]:
     count = (end - start).days + 1
     return [start + timedelta(days=i) for i in range(count)]
@@ -195,6 +216,20 @@ def union_duration_minutes(intervals: Iterable[tuple[datetime, datetime]]) -> fl
         elif end > merged[-1][1]:
             merged[-1][1] = end
     return sum((end - start).total_seconds() / 60.0 for start, end in merged)
+
+
+def clipped_union_duration_minutes(
+    intervals: Iterable[tuple[datetime, datetime]],
+    start_bound: datetime,
+    end_bound: datetime,
+) -> float:
+    clipped = []
+    for start, end in intervals:
+        clipped_start = max(start, start_bound)
+        clipped_end = min(end, end_bound)
+        if clipped_end > clipped_start:
+            clipped.append((clipped_start, clipped_end))
+    return union_duration_minutes(clipped)
 
 
 @contextmanager
@@ -349,16 +384,48 @@ def titration_metrics(
     stats: PeriodStats,
     tib_source: str,
     prescribed_tib_minutes: int,
-) -> tuple[float, float, str]:
+    wake: time | None = None,
+) -> TitrationMetrics:
+    avg_tst = stats.avg_tst_minutes
+    skipped_nights = 0
+
     if tib_source == "prescribed":
         avg_tib = float(prescribed_tib_minutes)
         method = "your current prescribed time in bed"
-    else:
+    elif tib_source == "detected":
         avg_tib = stats.avg_tib_minutes
         method = "Apple Watch detected sleep span"
+    elif tib_source == "actual":
+        if wake is None:
+            raise ValueError("actual TIB source requires a wake time")
 
-    efficiency = stats.avg_tst_minutes / avg_tib * 100.0 if avg_tib > 0 else 0.0
-    return avg_tib, efficiency, method
+        tib_values: list[float] = []
+        tst_values: list[float] = []
+        for row in stats.rows:
+            bedtime = bedtime_datetime_for(
+                row.sleep_date,
+                wake,
+                prescribed_tib_minutes,
+                row.end.tzinfo,
+            )
+            tib_minutes = (row.end - bedtime).total_seconds() / 60.0
+            if tib_minutes <= 0:
+                skipped_nights += 1
+                continue
+            tib_values.append(tib_minutes)
+            tst_values.append(row.tst_minutes_between(bedtime, row.end))
+
+        if not tib_values:
+            raise ValueError("no valid actual time-in-bed rows found")
+
+        avg_tib = mean_minutes(tib_values)
+        avg_tst = mean_minutes(tst_values)
+        method = "prescribed bedtime to Apple Watch sleep episode end"
+    else:
+        raise ValueError(f"unknown TIB source: {tib_source}")
+
+    efficiency = avg_tst / avg_tib * 100.0 if avg_tib > 0 else 0.0
+    return TitrationMetrics(avg_tst, avg_tib, efficiency, method, skipped_nights)
 
 
 def reassessment_due(week: int, reassess_week: int = DEFAULT_REASSESS_WEEK) -> bool:
@@ -470,10 +537,13 @@ def state_schedule(
     action: str,
     stats: PeriodStats,
     avg_tib_minutes: float | None = None,
+    avg_tst_minutes: float | None = None,
     efficiency: float | None = None,
     tib_source: str | None = None,
+    skipped_nights: int = 0,
 ) -> dict[str, object]:
     bedtime = bedtime_for(wake, tib_minutes)
+    avg_tst = stats.avg_tst_minutes if avg_tst_minutes is None else avg_tst_minutes
     avg_tib = stats.avg_tib_minutes if avg_tib_minutes is None else avg_tib_minutes
     sleep_efficiency = stats.efficiency if efficiency is None else efficiency
     entry: dict[str, object] = {
@@ -482,7 +552,7 @@ def state_schedule(
         "period_start": stats.start_date.isoformat(),
         "period_end": stats.end_date.isoformat(),
         "observed_nights": stats.observed_nights,
-        "average_tst_minutes": round(stats.avg_tst_minutes, 1),
+        "average_tst_minutes": round(avg_tst, 1),
         "average_tib_minutes": round(avg_tib, 1),
         "sleep_efficiency": round(sleep_efficiency, 1),
         "prescribed_tib_minutes": tib_minutes,
@@ -494,6 +564,8 @@ def state_schedule(
         entry["tib_source"] = tib_source
         entry["detected_average_tib_minutes"] = round(stats.avg_tib_minutes, 1)
         entry["detected_sleep_efficiency"] = round(stats.efficiency, 1)
+    if skipped_nights:
+        entry["titration_skipped_nights"] = skipped_nights
     return entry
 
 
@@ -506,6 +578,14 @@ def print_schedule(wake: time, tib_minutes: int) -> None:
 def format_schedule(wake: time, tib_minutes: int) -> str:
     bedtime = bedtime_for(wake, tib_minutes)
     return f"{format_clock(bedtime)} - {format_clock(wake)}"
+
+
+def format_titration_method(tib_source: str, wake: time, tib_minutes: int, method: str) -> str:
+    if tib_source == "actual":
+        return f"{format_clock(bedtime_for(wake, tib_minutes))} to Apple Watch sleep episode end"
+    if tib_source == "prescribed":
+        return f"{format_schedule(wake, tib_minutes)}, {method}"
+    return method
 
 
 def build_stats_from_args(args: argparse.Namespace) -> tuple[Path, PeriodStats]:
@@ -577,14 +657,15 @@ def cmd_week(args: argparse.Namespace) -> int:
         current_tib = int(state["current_tib_minutes"])
         wake = args.wake_time or parse_clock(str(state["wake_time"]))
 
-    avg_tib_for_titration, efficiency_for_titration, tib_method = titration_metrics(
+    metrics = titration_metrics(
         stats,
         args.tib_source,
         current_tib,
+        wake,
     )
     new_tib, action = recommendation(
         current_tib,
-        efficiency_for_titration,
+        metrics.efficiency,
         args.increase_minutes,
         args.decrease_minutes,
         args.min_tib_minutes,
@@ -596,9 +677,11 @@ def cmd_week(args: argparse.Namespace) -> int:
         week,
         action,
         stats,
-        avg_tib_minutes=avg_tib_for_titration,
-        efficiency=efficiency_for_titration,
+        avg_tib_minutes=metrics.avg_tib_minutes,
+        avg_tst_minutes=metrics.avg_tst_minutes,
+        efficiency=metrics.efficiency,
         tib_source=args.tib_source,
+        skipped_nights=metrics.skipped_nights,
     )
     entry["previous_tib_minutes"] = current_tib
     entry["reassessment_due"] = reassessment_due(week, args.reassess_week)
@@ -622,8 +705,10 @@ def cmd_week(args: argparse.Namespace) -> int:
                     "previous_tib_minutes": current_tib,
                     "new_tib_minutes": new_tib,
                     "tib_source": args.tib_source,
-                    "titration_average_tib_minutes": round(avg_tib_for_titration, 1),
-                    "titration_sleep_efficiency": round(efficiency_for_titration, 1),
+                    "titration_average_tst_minutes": round(metrics.avg_tst_minutes, 1),
+                    "titration_average_tib_minutes": round(metrics.avg_tib_minutes, 1),
+                    "titration_sleep_efficiency": round(metrics.efficiency, 1),
+                    "titration_skipped_nights": metrics.skipped_nights,
                     "detected_average_tib_minutes": round(stats.avg_tib_minutes, 1),
                     "detected_sleep_efficiency": round(stats.efficiency, 1),
                     "reassessment_due": entry["reassessment_due"],
@@ -642,19 +727,21 @@ def cmd_week(args: argparse.Namespace) -> int:
         )
         print()
         print("Weekly sleep restriction decision")
-        print(f"Average time Apple Watch marked as asleep: {format_hm(stats.avg_tst_minutes)}")
+        print(f"Average time Apple Watch marked as asleep: {format_hm(metrics.avg_tst_minutes)}")
         print(
             "Time in bed used for the decision: "
-            f"{format_hm(avg_tib_for_titration)} "
-            f"({format_schedule(wake, current_tib)}, {tib_method})"
+            f"{format_hm(metrics.avg_tib_minutes)} "
+            f"({format_titration_method(args.tib_source, wake, current_tib, metrics.method)})"
         )
         print(
             "Sleep efficiency calculation: "
-            f"{format_hm(stats.avg_tst_minutes)} asleep / "
-            f"{format_hm(avg_tib_for_titration)} in bed = "
-            f"{efficiency_for_titration:.1f}%"
+            f"{format_hm(metrics.avg_tst_minutes)} asleep / "
+            f"{format_hm(metrics.avg_tib_minutes)} in bed = "
+            f"{metrics.efficiency:.1f}%"
         )
-        print(f"Decision: {decision_reason(efficiency_for_titration, action)}")
+        print(f"Decision: {decision_reason(metrics.efficiency, action)}")
+        if metrics.skipped_nights:
+            print(f"Skipped invalid actual time-in-bed nights: {metrics.skipped_nights}")
         print(f"Previous prescribed time in bed: {format_hm(current_tib)}")
         print_schedule(wake, new_tib)
         if entry["reassessment_due"]:
@@ -708,9 +795,9 @@ def build_parser() -> argparse.ArgumentParser:
     week.add_argument("--current-tib", type=parse_minutes, help="current prescription if not using a state file, e.g. 6:15 or 6.25")
     week.add_argument(
         "--tib-source",
-        choices=("prescribed", "detected"),
-        default="prescribed",
-        help="TIB denominator for weekly titration; use prescribed when Apple Watch has no reliable in-bed records",
+        choices=("actual", "prescribed", "detected"),
+        default="actual",
+        help="TIB denominator for weekly titration; actual uses prescribed bedtime through Apple Watch sleep episode end",
     )
     week.add_argument("--increase-minutes", type=int, default=15, help="increase when SE is at least 90%%")
     week.add_argument("--decrease-minutes", type=int, default=15, help="decrease when SE is below 80%%")

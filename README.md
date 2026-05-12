@@ -16,8 +16,8 @@ The tool follows the local `sleep-restriction-therapy-algo.txt` rules:
 
 Apple Watch exports commonly contain sleep stages but no explicit `InBed` record. For
 those exports, the CLI uses Apple Watch sleep stages for time asleep. For weekly
-decisions, it uses your current prescribed sleep window as time in bed unless you pass
-`--tib-source detected`.
+decisions, it assumes you got into bed at the prescribed bedtime and uses the Apple
+Watch main sleep episode end as the automated out-of-bed proxy.
 
 ## Usage
 
@@ -48,11 +48,13 @@ Apply the weekly titration rule using the state file:
 The weekly output shows the therapy calculation explicitly:
 
 ```text
-average time asleep / prescribed time in bed = sleep efficiency
+average time asleep / actual time in bed = sleep efficiency
 ```
 
-Apple Watch sleep span is shown only as a checking detail; it is not used as the
-time-in-bed number unless you pass `--tib-source detected`.
+By default, actual time in bed means prescribed bedtime through Apple Watch sleep
+episode end. You can override the denominator with `--tib-source prescribed` to use
+the full prescribed window, or `--tib-source detected` to use the Apple Watch sleep
+span from first detected sleep-stage time through last detected sleep-stage time.
 
 Keep running `week` once per new weekly export. On the 4th weekly upload after
 initialization, the CLI prints a reassessment notice and records it in
